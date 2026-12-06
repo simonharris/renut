@@ -29,6 +29,33 @@
       let stream;
       let animationFrame;
 
+      function hasClearPitch(samples, sampleRate) {
+        const mean = samples.reduce((sum, sample) => sum + sample, 0) / samples.length;
+        const windowSize = 1024;
+        const minLag = Math.floor(sampleRate / 1000);
+        const maxLag = Math.min(Math.ceil(sampleRate / 50), samples.length - windowSize);
+
+        for (let lag = minLag; lag <= maxLag; lag++) {
+          let product = 0;
+          let firstEnergy = 0;
+          let secondEnergy = 0;
+
+          for (let i = 0; i < windowSize; i += 2) {
+            const first = samples[i] - mean;
+            const second = samples[i + lag] - mean;
+            product += first * second;
+            firstEnergy += first * first;
+            secondEnergy += second * second;
+          }
+
+          if (firstEnergy > 0 && secondEnergy > 0 &&
+              product / Math.sqrt(firstEnergy * secondEnergy) > 0.9) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       stopButton.addEventListener('click', async () => {
         stopButton.disabled = true;
         cancelAnimationFrame(animationFrame);
@@ -55,6 +82,7 @@
 
           const microphone = audioContext.createMediaStreamSource(stream);
           const analyser = audioContext.createAnalyser();
+          analyser.fftSize = 4096;
           microphone.connect(analyser);
           const samples = new Float32Array(analyser.fftSize);
           let previousMessage;
@@ -65,7 +93,9 @@
             const volume = Math.sqrt(
               samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length
             );
-            const message = volume > 0.02 ? 'Yes!' : 'Still listening...';
+            const message = volume > 0.02
+              ? `Yes! ${hasClearPitch(samples, audioContext.sampleRate) ? 'Music' : 'Not music'}`
+              : 'Still listening...';
             if (message !== previousMessage) {
               status.textContent = message;
               const entry = document.createElement('li');
