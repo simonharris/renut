@@ -51,13 +51,13 @@
       <header class="mb-4 mb-sm-5">
         <p class="text-uppercase text-secondary fw-semibold small mb-2">The reverse tuner</p>
         <h1 class="display-4 fw-bold mb-2">Renut</h1>
-        <p class="lead text-secondary mb-0">Find out what you're tuned to.</p>
+        <p class="lead text-secondary mb-0">Find out what you're tuned to</p>
       </header>
 
       <section class="card border-0 shadow-sm rounded-4 mb-4" aria-labelledby="listen-heading">
         <div class="card-body p-4 p-sm-5">
           <h2 id="listen-heading" class="h4 mb-2">Listen for a note</h2>
-          <p class="text-secondary mb-4">Play a string and see what Renut hears.</p>
+          <p class="text-secondary mb-4">Play a string and see what Renut hears</p>
           <div class="d-flex flex-wrap gap-2">
             <button id="listen" class="btn btn-primary px-4" type="button">Listen</button>
             <button id="stop" class="btn btn-outline-secondary px-4" type="button" disabled>Stop</button>
@@ -82,7 +82,7 @@
       <section class="card border-0 shadow-sm rounded-4 overflow-hidden" aria-labelledby="events-heading">
         <div class="card-body p-4 pb-2">
           <h2 id="events-heading" class="h5 mb-1">Event log</h2>
-          <p class="text-secondary small mb-2">What Renut has heard in this session.</p>
+          <p class="text-secondary small mb-2">What Renut has heard in this session</p>
         </div>
         <ul id="events" class="list-group list-group-flush"></ul>
       </section>
@@ -157,7 +157,7 @@
 
       button.addEventListener('click', async () => {
         button.disabled = true;
-        status.textContent = 'Waiting for microphone permission...';
+        status.textContent = 'Waiting for microphone permission';
         audioContext = undefined;
         stream = undefined;
 
