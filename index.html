@@ -4,8 +4,87 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Renut</title>
+    <style>
+      #events {
+        height: 200px;
+        overflow-y: auto;
+        border: 1px solid #999;
+      }
+    </style>
   </head>
   <body>
     <h1>Hello world</h1>
+    <button id="listen" type="button">Listen</button>
+    <button id="stop" type="button" disabled>Stop</button>
+    <p id="status" role="status"></p>
+    <h2>Event log</h2>
+    <ul id="events"></ul>
+
+    <script>
+      const button = document.querySelector('#listen');
+      const stopButton = document.querySelector('#stop');
+      const status = document.querySelector('#status');
+      const events = document.querySelector('#events');
+      let audioContext;
+      let stream;
+      let animationFrame;
+
+      stopButton.addEventListener('click', async () => {
+        stopButton.disabled = true;
+        cancelAnimationFrame(animationFrame);
+        stream.getTracks().forEach(track => track.stop());
+        try {
+          await audioContext.close();
+          status.textContent = 'Stopped.';
+        } catch (error) {
+          status.textContent = `Could not close the audio: ${error.message}`;
+        }
+        button.disabled = false;
+      });
+
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        status.textContent = 'Waiting for microphone permission...';
+        audioContext = undefined;
+        stream = undefined;
+
+        try {
+          audioContext = new AudioContext();
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          await audioContext.resume();
+
+          const microphone = audioContext.createMediaStreamSource(stream);
+          const analyser = audioContext.createAnalyser();
+          microphone.connect(analyser);
+          const samples = new Float32Array(analyser.fftSize);
+          let previousMessage;
+          stopButton.disabled = false;
+
+          function listen() {
+            analyser.getFloatTimeDomainData(samples);
+            const volume = Math.sqrt(
+              samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length
+            );
+            const message = volume > 0.02 ? 'Yes!' : 'Still listening...';
+            if (message !== previousMessage) {
+              status.textContent = message;
+              const entry = document.createElement('li');
+              entry.textContent = `${new Date().toLocaleTimeString()}: ${message}`;
+              events.appendChild(entry);
+              events.scrollTop = events.scrollHeight;
+              previousMessage = message;
+            }
+            animationFrame = requestAnimationFrame(listen);
+          }
+
+          listen();
+        } catch (error) {
+          if (stream) stream.getTracks().forEach(track => track.stop());
+          if (audioContext) await audioContext.close();
+          status.textContent = `Could not use the microphone: ${error.message}`;
+          button.disabled = false;
+        }
+      });
+    </script>
   </body>
 </html>
