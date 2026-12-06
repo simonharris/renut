@@ -29,13 +29,15 @@
       let stream;
       let animationFrame;
 
-      function hasClearPitch(samples, sampleRate) {
+      function findPitch(samples, sampleRate) {
         const mean = samples.reduce((sum, sample) => sum + sample, 0) / samples.length;
         const windowSize = 1024;
         const minLag = Math.floor(sampleRate / 1000);
-        const maxLag = Math.min(Math.ceil(sampleRate / 50), samples.length - windowSize);
+        const maxLag = Math.min(Math.ceil(sampleRate / 50), samples.length - windowSize - 1);
+        let previous = 0;
+        let beforePrevious = 0;
 
-        for (let lag = minLag; lag <= maxLag; lag++) {
+        for (let lag = minLag - 1; lag <= maxLag + 1; lag++) {
           let product = 0;
           let firstEnergy = 0;
           let secondEnergy = 0;
@@ -48,12 +50,25 @@
             secondEnergy += second * second;
           }
 
-          if (firstEnergy > 0 && secondEnergy > 0 &&
-              product / Math.sqrt(firstEnergy * secondEnergy) > 0.9) {
-            return true;
+          const correlation = firstEnergy > 0 && secondEnergy > 0
+            ? product / Math.sqrt(firstEnergy * secondEnergy)
+            : 0;
+          if (lag > minLag && previous > 0.9 &&
+              previous > beforePrevious && previous >= correlation) {
+            const adjustment = 0.5 * (beforePrevious - correlation) /
+              (beforePrevious - 2 * previous + correlation);
+            return sampleRate / (lag - 1 + adjustment);
           }
+          beforePrevious = previous;
+          previous = correlation;
         }
-        return false;
+        return null;
+      }
+
+      function noteName(frequency) {
+        const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const note = Math.round(69 + 12 * Math.log2(frequency / 440));
+        return `${notes[note % 12]}${Math.floor(note / 12) - 1}`;
       }
 
       stopButton.addEventListener('click', async () => {
@@ -86,6 +101,7 @@
           microphone.connect(analyser);
           const samples = new Float32Array(analyser.fftSize);
           let previousMessage;
+          let pitchStartedAt = null;
           stopButton.disabled = false;
 
           function listen() {
@@ -93,8 +109,16 @@
             const volume = Math.sqrt(
               samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length
             );
+            const now = performance.now();
+            const frequency = volume > 0.02 ? findPitch(samples, audioContext.sampleRate) : null;
+            if (frequency !== null) {
+              if (pitchStartedAt === null) pitchStartedAt = now;
+            } else {
+              pitchStartedAt = null;
+            }
+            const music = pitchStartedAt !== null && now - pitchStartedAt >= 150;
             const message = volume > 0.02
-              ? `Yes! ${hasClearPitch(samples, audioContext.sampleRate) ? 'Music' : 'Not music'}`
+              ? `Yes! ${music ? `Music: ${noteName(frequency)}` : 'Not music'}`
               : 'Still listening...';
             if (message !== previousMessage) {
               status.textContent = message;
