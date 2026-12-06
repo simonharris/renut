@@ -64,7 +64,17 @@
           </div>
           <div class="indicator bg-body-tertiary rounded-3 px-3 mt-4">
             <span id="led" class="led" aria-hidden="true"></span>
-            <p id="status" class="mb-0 fw-medium" role="status">Stopped.</p>
+            <p id="status" class="mb-0 fw-medium" role="status">Ready when you are</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm rounded-4 mb-4" aria-labelledby="last-note-heading">
+        <div class="card-body d-flex align-items-center gap-3 p-4">
+          <span class="fs-2 text-primary" aria-hidden="true">&#9835;</span>
+          <div>
+            <h2 id="last-note-heading" class="h6 text-secondary mb-1">Last note heard</h2>
+            <p id="last-note" class="fs-4 fw-semibold mb-0">No note heard yet</p>
           </div>
         </div>
       </section>
@@ -83,6 +93,7 @@
       const stopButton = document.querySelector('#stop');
       const status = document.querySelector('#status');
       const led = document.querySelector('#led');
+      const lastNote = document.querySelector('#last-note');
       const events = document.querySelector('#events');
       let audioContext;
       let stream;
@@ -137,7 +148,7 @@
         led.className = 'led';
         try {
           await audioContext.close();
-          status.textContent = 'Stopped.';
+          status.textContent = 'Ready when you are';
         } catch (error) {
           status.textContent = `Could not close the audio: ${error.message}`;
         }
@@ -163,6 +174,7 @@
           let previousMessage;
           let pitchStartedAt = null;
           let soundStartedAt = null;
+          let checkingSound = false;
           let heardMusic = false;
           let noiseUntil = 0;
           const confirmationTime = 150;
@@ -188,24 +200,30 @@
                 pitchStartedAt = null;
               }
               if (pitchStartedAt !== null && now - pitchStartedAt >= confirmationTime) {
+                const note = noteName(frequency);
                 heardMusic = true;
-                message = `Yes! Music: ${noteName(frequency)}`;
+                checkingSound = false;
+                message = `Hearing: music (${note})`;
+                if (lastNote.textContent !== note) lastNote.textContent = note;
                 indicator = 'music';
               } else if (frequency !== null || now - soundStartedAt < confirmationTime) {
-                message = 'Yes! Checking...';
+                checkingSound = true;
+                message = 'Listening';
                 indicator = 'listening';
               } else {
-                message = 'Yes! Not music';
+                checkingSound = false;
+                message = 'Hearing: not music';
                 indicator = 'sound';
               }
             } else {
               pitchStartedAt = null;
-              if (soundStartedAt !== null && !heardMusic && previousMessage === 'Yes! Checking...') {
+              if (soundStartedAt !== null && !heardMusic && checkingSound) {
                 noiseUntil = now + confirmationTime;
               }
               soundStartedAt = null;
+              checkingSound = false;
               heardMusic = false;
-              message = now < noiseUntil ? 'Yes! Not music' : 'Still listening...';
+              message = now < noiseUntil ? 'Hearing: not music' : 'Listening';
               indicator = now < noiseUntil ? 'sound' : 'listening';
             }
             if (message !== previousMessage) {
