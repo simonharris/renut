@@ -5,6 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Renut</title>
     <style>
+      .indicator {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .led {
+        width: 22px;
+        height: 22px;
+        flex: none;
+        border-radius: 50%;
+        color: #888;
+        background: radial-gradient(circle at 30% 25%, #ffffffbb, transparent 40%), currentColor;
+        box-shadow: inset 0 -2px 4px #0005;
+      }
+
+      .led.listening, .led.sound, .led.music {
+        box-shadow: inset 0 -2px 4px #0005, 0 0 12px currentColor;
+      }
+
+      .led.listening { color: #e8a119; }
+      .led.sound { color: #e64949; }
+      .led.music { color: #32b95d; }
+
       #events {
         height: 200px;
         overflow-y: auto;
@@ -16,7 +40,10 @@
     <h1>Hello world</h1>
     <button id="listen" type="button">Listen</button>
     <button id="stop" type="button" disabled>Stop</button>
-    <p id="status" role="status"></p>
+    <div class="indicator">
+      <span id="led" class="led" aria-hidden="true"></span>
+      <p id="status" role="status"></p>
+    </div>
     <h2>Event log</h2>
     <ul id="events"></ul>
 
@@ -24,6 +51,7 @@
       const button = document.querySelector('#listen');
       const stopButton = document.querySelector('#stop');
       const status = document.querySelector('#status');
+      const led = document.querySelector('#led');
       const events = document.querySelector('#events');
       let audioContext;
       let stream;
@@ -75,6 +103,7 @@
         stopButton.disabled = true;
         cancelAnimationFrame(animationFrame);
         stream.getTracks().forEach(track => track.stop());
+        led.className = 'led';
         try {
           await audioContext.close();
           status.textContent = 'Stopped.';
@@ -102,6 +131,10 @@
           const samples = new Float32Array(analyser.fftSize);
           let previousMessage;
           let pitchStartedAt = null;
+          let soundStartedAt = null;
+          let heardMusic = false;
+          let noiseUntil = 0;
+          const confirmationTime = 150;
           stopButton.disabled = false;
 
           function listen() {
@@ -111,16 +144,41 @@
             );
             const now = performance.now();
             const frequency = volume > 0.02 ? findPitch(samples, audioContext.sampleRate) : null;
-            if (frequency !== null) {
-              if (pitchStartedAt === null) pitchStartedAt = now;
+            let message;
+            let indicator;
+            if (volume > 0.02) {
+              if (soundStartedAt === null) {
+                soundStartedAt = now;
+                noiseUntil = 0;
+              }
+              if (frequency !== null) {
+                if (pitchStartedAt === null) pitchStartedAt = now;
+              } else {
+                pitchStartedAt = null;
+              }
+              if (pitchStartedAt !== null && now - pitchStartedAt >= confirmationTime) {
+                heardMusic = true;
+                message = `Yes! Music: ${noteName(frequency)}`;
+                indicator = 'music';
+              } else if (frequency !== null || now - soundStartedAt < confirmationTime) {
+                message = 'Yes! Checking...';
+                indicator = 'listening';
+              } else {
+                message = 'Yes! Not music';
+                indicator = 'sound';
+              }
             } else {
               pitchStartedAt = null;
+              if (soundStartedAt !== null && !heardMusic && previousMessage === 'Yes! Checking...') {
+                noiseUntil = now + confirmationTime;
+              }
+              soundStartedAt = null;
+              heardMusic = false;
+              message = now < noiseUntil ? 'Yes! Not music' : 'Still listening...';
+              indicator = now < noiseUntil ? 'sound' : 'listening';
             }
-            const music = pitchStartedAt !== null && now - pitchStartedAt >= 150;
-            const message = volume > 0.02
-              ? `Yes! ${music ? `Music: ${noteName(frequency)}` : 'Not music'}`
-              : 'Still listening...';
             if (message !== previousMessage) {
+              led.className = `led ${indicator}`;
               status.textContent = message;
               const entry = document.createElement('li');
               entry.textContent = `${new Date().toLocaleTimeString()}: ${message}`;
@@ -135,6 +193,7 @@
         } catch (error) {
           if (stream) stream.getTracks().forEach(track => track.stop());
           if (audioContext) await audioContext.close();
+          led.className = 'led';
           status.textContent = `Could not use the microphone: ${error.message}`;
           button.disabled = false;
         }
